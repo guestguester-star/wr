@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>健身紀錄器</title>
+<style>
+  :root{
+    --bg:#0f1420; --card:#1a2130; --card2:#232c3d; --line:#2e3950;
+    --txt:#e8edf5; --muted:#8b97ad; --accent:#4c8dff; --accent2:#3ad29f;
+    --warn:#ffb020; --danger:#ff5d5d; --warmup:#ffb020; --working:#4c8dff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+    background:var(--bg);color:var(--txt);padding:16px;max-width:820px;margin:0 auto;padding-bottom:80px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:10px;font-size:14px;
+    padding:9px 14px;color:#fff;background:var(--accent);font-weight:600;transition:.15s}
+  button:active{transform:scale(.96)}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+  button.sm{padding:5px 10px;font-size:13px;border-radius:8px}
+  button.green{background:var(--accent2)}
+  button.warn{background:var(--warn);color:#1a1a1a}
+  button.danger{background:transparent;color:var(--danger);border:1px solid transparent}
+  input,select{font-family:inherit;background:var(--card2);border:1px solid var(--line);
+    color:var(--txt);border-radius:8px;padding:8px;font-size:14px;width:100%}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+  .row{display:flex;gap:8px;align-items:center}
+  .between{display:flex;justify-content:space-between;align-items:center}
+  .label{font-size:12px;color:var(--muted);margin-bottom:4px;display:block}
+  .exname{font-size:18px;font-weight:700}
+  .setgrid{display:grid;grid-template-columns:38px 1fr 1fr 1fr 46px 40px;gap:6px;align-items:center;margin-top:8px}
+  .setgrid .hd{font-size:11px;color:var(--muted);text-align:center}
+  .setgrid input,.setgrid select{padding:7px 4px;text-align:center;font-size:13px}
+  .tag{font-size:11px;padding:2px 7px;border-radius:20px;font-weight:700}
+  .tag.warmup{background:rgba(255,176,32,.18);color:var(--warmup)}
+  .tag.working{background:rgba(76,141,255,.18);color:var(--working)}
+  .chk{width:22px;height:22px;accent-color:var(--accent2);cursor:pointer}
+  .setrow.done{opacity:.55}
+  .rest{margin-top:8px;background:rgba(58,210,159,.1);border:1px solid rgba(58,210,159,.4);
+    border-radius:10px;padding:10px;text-align:center;font-weight:700;font-size:15px}
+  .toggle{position:relative;width:46px;height:26px;flex:0 0 auto}
+  .toggle input{display:none}
+  .toggle span{position:absolute;inset:0;background:var(--line);border-radius:20px;transition:.2s}
+  .toggle span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;
+    background:#fff;border-radius:50%;transition:.2s}
+  .toggle input:checked+span{background:var(--accent2)}
+  .toggle input:checked+span:before{transform:translateX(20px)}
+  .tempocfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .foot{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+  /* Overlay for tempo runner */
+  .overlay{position:fixed;inset:0;background:rgba(8,11,18,.97);z-index:50;display:none;
+    flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+  .overlay.show{display:flex}
+  .phase{font-size:clamp(40px,14vw,110px);font-weight:800;line-height:1;margin:10px 0}
+  .bigcount{font-size:clamp(80px,30vw,220px);font-weight:900;line-height:1}
+  .repinfo{font-size:20px;color:var(--muted);letter-spacing:2px}
+  .phase.out{color:var(--accent2)} .phase.in{color:var(--accent)}
+  .phase.pause{color:var(--warn)} .phase.ready{color:var(--txt)}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+    padding:10px 16px;display:flex;gap:8px;max-width:820px;margin:0 auto}
+  .bar button{flex:1}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;
+    padding:18px;max-width:440px;width:92%}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  .statusdot{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<h1>🏋️ 健身紀錄器</h1>
+<div class="sub">紀錄動作 · 組數 · 休息倒數 · 重訓節奏 · 同步 Google Sheet</div>
+
+<!-- 節奏控制器設定 -->
+<div class="card">
+  <div class="between">
+    <div class="row" style="gap:10px">
+      <div style="font-size:16px;font-weight:700">⏱️ 重訓節奏控制器</div>
+    </div>
+    <label class="toggle"><input type="checkbox" id="tempoOn"><span></span></label>
+  </div>
+  <div id="tempoCfg" class="tempocfg" style="display:none">
+    <div><span class="label">出力(向心) 秒</span><input type="number" id="tOut" value="2" min="0" step="0.5"></div>
+    <div><span class="label">離心(收回) 秒</span><input type="number" id="tIn" value="3" min="0" step="0.5"></div>
+    <div><span class="label">頂點停頓 秒</span><input type="number" id="tTop" value="1" min="0" step="0.5"></div>
+    <div><span class="label">底點停頓 秒</span><input type="number" id="tBot" value="0" min="0" step="0.5"></div>
+    <div><span class="label">開始前倒數 秒</span><input type="number" id="tCd" value="5" min="0" step="1"></div>
+    <div><span class="label">報數方式</span>
+      <select id="tVoice"><option value="phase">階段秒數 1、2</option><option value="rep">只報第幾下</option></select>
+    </div>
+  </div>
+  <div class="hint" id="tempoHint" style="display:none">開啟後，每個「正式組」會出現 ▶ 開始 按鈕，戴耳機依語音報數操作。</div>
+</div>
+
+<!-- 動作列表 -->
+<div id="exList"></div>
+
+<button class="ghost" style="width:100%;margin-bottom:14px" onclick="addExercise()">＋ 新增動作</button>
+
+<div class="bar">
+  <button class="ghost sm" onclick="openSettings()" style="flex:0 0 auto">⚙️</button>
+  <button class="green" onclick="saveToSheet()">💾 儲存到 Google Sheet</button>
+</div>
+
+<!-- 節奏運行全螢幕 -->
+<div class="overlay" id="overlay">
+  <div class="repinfo" id="ovRep">準備</div>
+  <div class="bigcount" id="ovCount">5</div>
+  <div class="phase ready" id="ovPhase">準備開始</div>
+  <button class="danger" style="margin-top:30px;border:1px solid var(--line);color:var(--txt)" onclick="stopTempo()">停止</button>
+</div>
+
+<!-- 設定 dialog -->
+<dialog id="settings">
+  <h3 style="margin:0 0 8px">⚙️ Google Sheet 設定</h3>
+  <div class="hint" style="margin-bottom:10px">貼上你部署 Apps Script 後得到的網址（見 setup 說明檔）。留空則只存在本機。</div>
+  <span class="label">Apps Script Web App URL</span>
+  <input type="text" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec">
+  <div class="foot" style="margin-top:14px;justify-content:flex-end">
+    <button class="ghost sm" onclick="settings.close()">關閉</button>
+    <button class="sm" onclick="saveSettings()">儲存設定</button>
+  </div>
+  <div class="hint" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+    本機資料：<span id="localCount">0</span> 筆已完成組數暫存。
+    <button class="sm ghost" style="margin-top:6px" onclick="exportCsv()">⬇ 匯出 CSV</button>
+    <button class="sm ghost" style="margin-top:6px" onclick="clearLocal()">🗑 清空本機</button>
+  </div>
+</dialog>
+
+<audio id="bell" preload="auto"></audio>
+
+<script>
+/* ---------- 狀態 ---------- */
+let state = load('gymState') || { exercises: [] };
+let cfg = load('gymCfg') || { sheetUrl: '', tempo:{on:false} };
+let localLog = load('gymLog') || [];
+
+function load(k){ try{return JSON.parse(localStorage.getItem(k))}catch(e){return null} }
+function save(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+function persist(){ save('gymState',state); save('gymCfg',cfg); save('gymLog',localLog); }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+
+/* ---------- 節奏設定綁定 ---------- */
+const tempoOn=document.getElementById('tempoOn');
+tempoOn.checked = cfg.tempo.on;
+tempoOn.addEventListener('change',()=>{
+  cfg.tempo.on=tempoOn.checked;
+  document.getElementById('tempoCfg').style.display=tempoOn.checked?'grid':'none';
+  document.getElementById('tempoHint').style.display=tempoOn.checked?'block':'none';
+  persist(); render();
+});
+['tOut','tIn','tTop','tBot','tCd','tVoice'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(cfg.tempo[id]!=null) el.value=cfg.tempo[id];
+  el.addEventListener('change',()=>{cfg.tempo[id]=el.value;persist();});
+});
+if(cfg.tempo.on){document.getElementById('tempoCfg').style.display='grid';document.getElementById('tempoHint').style.display='block';}
+
+/* ---------- 動作 / 組數 ---------- */
+function addExercise(){
+  state.exercises.push({id:uid(),name:'',sets:[newSet('working')]});
+  persist();render();
+}
+function newSet(type){return{id:uid(),type:type,weight:'',reps:'',rest:60,done:false};}
+function addSet(exId,type){
+  const ex=state.exercises.find(e=>e.id===exId);
+  const last=ex.sets[ex.sets.length-1];
+  const s=newSet(type);
+  if(last){s.weight=last.weight;s.reps=last.reps;s.rest=last.rest;}
+  ex.sets.push(s);persist();render();
+}
+function delExercise(id){ if(confirm('刪除此動作？')){state.exercises=state.exercises.filter(e=>e.id!==id);persist();render();} }
+function delSet(exId,sId){
+  const ex=state.exercises.find(e=>e.id===exId);
+  ex.sets=ex.sets.filter(s=>s.id!==sId);persist();render();
+}
+
+function render(){
+  const el=document.getElementById('exList');
+  el.innerHTML='';
+  state.exercises.forEach((ex,ei)=>{
+    const c=document.createElement('div');c.className='card';
+    c.innerHTML=`
+      <div class="between">
+        <input class="exname" style="background:transparent;border:none;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0;font-weight:700"
+          placeholder="動作名稱（例：槓鈴臥推）" value="${escapeAttr(ex.name)}"
+          oninput="setName('${ex.id}',this.value)">
+        <button class="danger sm" onclick="delExercise('${ex.id}')">✕</button>
+      </div>
+      <div class="setgrid">
+        <div class="hd">組</div><div class="hd">重量kg</div><div class="hd">次數</div>
+        <div class="hd">休息s</div><div class="hd">完成</div><div class="hd"></div>
+      </div>
+      <div id="sets-${ex.id}"></div>
+      <div class="foot">
+        <button class="ghost sm" onclick="addSet('${ex.id}','warmup')">＋ 暖身組</button>
+        <button class="sm" onclick="addSet('${ex.id}','working')">＋ 正式組</button>
+      </div>`;
+    el.appendChild(c);
+    const sc=c.querySelector('#sets-'+ex.id);
+    ex.sets.forEach((s,si)=>{
+      const workingIdx = ex.sets.slice(0,si+1).filter(x=>x.type==='working').length;
+      const warmupIdx  = ex.sets.slice(0,si+1).filter(x=>x.type==='warmup').length;
+      const badge = s.type==='warmup'
+        ? `<span class="tag warmup">暖${warmupIdx}</span>`
+        : `<span class="tag working">${workingIdx}</span>`;
+      const showStart = cfg.tempo.on && s.type==='working';
+      const wrap=document.createElement('div');
+      wrap.innerHTML=`
+        <div class="setgrid setrow ${s.done?'done':''}">
+          <div style="text-align:center">${badge}</div>
+          <input type="number" inputmode="decimal" value="${s.weight}" placeholder="0" onchange="setField('${ex.id}','${s.id}','weight',this.value)">
+          <input type="number" inputmode="numeric" value="${s.reps}" placeholder="0" onchange="setField('${ex.id}','${s.id}','reps',this.value)">
+          <input type="number" inputmode="numeric" value="${s.rest}" onchange="setField('${ex.id}','${s.id}','rest',this.value)">
+          <div style="text-align:center"><input type="checkbox" class="chk" ${s.done?'checked':''} onchange="toggleDone('${ex.id}','${s.id}',this.checked)"></div>
+          <div style="text-align:center"><button class="danger sm" style="padding:2px 6px" onclick="delSet('${ex.id}','${s.id}')">✕</button></div>
+        </div>
+        ${showStart?`<div style="margin:4px 0 2px"><button class="warn sm" onclick="startTempo('${ex.id}','${s.id}')">▶ 節奏開始（${s.reps||0} 下）</button></div>`:''}
+        <div id="rest-${s.id}"></div>`;
+      sc.appendChild(wrap);
+    });
+  });
+  document.getElementById('localCount').textContent=localLog.length;
+}
+function escapeAttr(s){return (s||'').replace(/"/g,'&quot;');}
+function setName(id,v){state.exercises.find(e=>e.id===id).name=v;persist();}
+function setField(exId,sId,f,v){
+  const s=state.exercises.find(e=>e.id===exId).sets.find(x=>x.id===sId);
+  s[f]= (f==='weight')? v : (f==='reps'||f==='rest')? Number(v)||0 : v;
+  persist();
+  if(f==='reps') render();
+}
+
+/* ---------- 完成勾選 → 休息倒數 + 鈴聲 ---------- */
+const restTimers={};
+function toggleDone(exId,sId,checked){
+  const ex=state.exercises.find(e=>e.id===exId);
+  const s=ex.sets.find(x=>x.id===sId);
+  s.done=checked;persist();
+  if(checked)logSet(ex,s);              // 完成即記錄到本機
+  render();                             // 先重繪，避免下面的休息框被清掉
+  if(checked){
+    ac(); if(AC&&AC.state==='suspended')AC.resume();   // 用勾選手勢解鎖音效
+    const box=document.getElementById('rest-'+sId);
+    if(box)startRest(sId, s.rest, box);
+  }else if(restTimers[sId]){
+    clearInterval(restTimers[sId]);delete restTimers[sId];
+  }
+}
+function startRest(sId, secs, box){
+  if(!secs||secs<=0){return;}
+  if(restTimers[sId])clearInterval(restTimers[sId]);
+  let t=secs;
+  box.innerHTML=`<div class="rest">休息 <span id="rt-${sId}">${fmt(t)}</span> <button class="sm ghost" style="margin-left:8px" onclick="skipRest('${sId}')">跳過</button></div>`;
+  restTimers[sId]=setInterval(()=>{
+    t--;
+    const rt=document.getElementById('rt-'+sId);
+    if(rt)rt.textContent=fmt(t);
+    if(t<=0){
+      clearInterval(restTimers[sId]);delete restTimers[sId];
+      ring();
+      if(box)box.innerHTML=`<div class="rest" style="background:rgba(255,93,93,.12);border-color:var(--danger)">⏰ 休息結束！</div>`;
+    }
+  },1000);
+}
+function skipRest(sId){
+  if(restTimers[sId]){clearInterval(restTimers[sId]);delete restTimers[sId];}
+  const box=document.getElementById('rest-'+sId);if(box)box.innerHTML='';
+}
+function fmt(s){s=Math.max(0,s);const m=Math.floor(s/60),ss=s%60;return m>0?`${m}:${String(ss).padStart(2,'0')}`:`${ss}s`;}
+
+/* ---------- 鈴聲 (WebAudio) ---------- */
+let AC;
+function ac(){ if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)(); return AC; }
+function beep(freq=880,dur=0.15,when=0,vol=0.3){
+  const a=ac();const o=a.createOscillator(),g=a.createGain();
+  o.frequency.value=freq;o.type='sine';o.connect(g);g.connect(a.destination);
+  const t=a.currentTime+when;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.01);
+  g.gain.linearRampToValueAtTime(0,t+dur);o.start(t);o.stop(t+dur+0.02);
+}
+function ring(){ [0,0.2,0.4].forEach((w,i)=>beep(1046,0.18,w)); }
+
+/* ---------- 語音 ---------- */
+function speak(text){
+  try{
+    if(!('speechSynthesis'in window))return;
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='zh-TW';u.rate=1.1;u.volume=1;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ---------- 節奏運行 ---------- */
+let tempoAbort=false, tempoTimer=null;
+const ov=document.getElementById('overlay');
+function showOv(rep,count,phase,cls){
+  document.getElementById('ovRep').textContent=rep;
+  document.getElementById('ovCount').textContent=count;
+  const p=document.getElementById('ovPhase');p.textContent=phase;p.className='phase '+cls;
+}
+function sleep(ms){return new Promise(r=>{tempoTimer=setTimeout(r,ms);});}
+
+async function startTempo(exId,sId){
+  ac(); // unlock audio on user gesture
+  speechSynthesis&&speechSynthesis.resume&&speechSynthesis.resume();
+  const s=state.exercises.find(e=>e.id===exId).sets.find(x=>x.id===sId);
+  const reps=Number(s.reps)||0;
+  if(reps<=0){alert('請先填寫次數');return;}
+  const out=+cfg.tOut||+document.getElementById('tOut').value||0;
+  const din=+document.getElementById('tIn').value||0;
+  const top=+document.getElementById('tTop').value||0;
+  const bot=+document.getElementById('tBot').value||0;
+  const cd=+document.getElementById('tCd').value||0;
+  const mode=document.getElementById('tVoice').value;
+  tempoAbort=false; ov.classList.add('show');
+
+  // 開始前倒數
+  for(let i=cd;i>0&&!tempoAbort;i--){ showOv('準備',i,'預備開始','ready'); speak(i+''); await sleep(1000); }
+  if(tempoAbort)return endTempo();
+
+  for(let r=1;r<=reps&&!tempoAbort;r++){
+    if(mode==='rep')speak('第'+r+'下');
+    // 向心 出力：第一秒喊「第N下」，其餘秒喊數字
+    await phase('out','出力',out,r,reps,mode,'第'+r+'下');
+    if(tempoAbort)break;
+    // 頂點停頓：第一秒喊「停頓」
+    await phase('pause','頂點停頓',top,r,reps,mode,'停頓');
+    if(tempoAbort)break;
+    // 離心 收回：第一秒喊「離心」
+    await phase('in','離心收回',din,r,reps,mode,'離心');
+    if(tempoAbort)break;
+    // 底點停頓
+    await phase('pause','底點停頓',bot,r,reps,mode,'停頓');
+  }
+  if(!tempoAbort){ showOv('完成','✓','這組完成！','out'); ring(); await sleep(1200); }
+  endTempo();
+}
+async function phase(cls,label,secs,r,reps,mode,startWord){
+  secs=Math.round(secs*2)/2;
+  const whole=Math.floor(secs); const half=secs-whole>0;
+  for(let i=1;i<=whole&&!tempoAbort;i++){
+    showOv(`第 ${r}/${reps} 下`,i,label,cls);
+    // 階段秒數模式：第一秒喊階段名稱（第N下／離心／停頓），之後喊 2、3…
+    if(mode==='phase')speak(i===1? startWord : String(i));
+    await sleep(1000);
+  }
+  if(half&&!tempoAbort){ showOv(`第 ${r}/${reps} 下`,'½',label,cls); await sleep(500); }
+}
+function stopTempo(){ tempoAbort=true; if(tempoTimer)clearTimeout(tempoTimer); speechSynthesis&&speechSynthesis.cancel(); endTempo(); }
+function endTempo(){ ov.classList.remove('show'); }
+
+/* ---------- 記錄 ---------- */
+function logSet(ex,s){
+  const now=new Date();
+  const rec={
+    timestamp: now.toISOString(),
+    date: now.toLocaleDateString('zh-TW'),
+    time: now.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}),
+    exercise: ex.name||'(未命名)',
+    setType: s.type==='warmup'?'暖身組':'正式組',
+    weight: s.weight,
+    reps: s.reps,
+    rest: s.rest,
+    tempoOn: cfg.tempo.on?'是':'否',
+    tempoDetail: cfg.tempo.on?`出${document.getElementById('tOut').value}/離${document.getElementById('tIn').value}/頂${document.getElementById('tTop').value}/底${document.getElementById('tBot').value}`:''
+  };
+  // 避免同一組重複記錄：用 exercise+set id 疊代（簡單版：每次勾選都記一筆）
+  localLog.push(rec); save('gymLog',localLog);
+  document.getElementById('localCount').textContent=localLog.length;
+}
+
+/* ---------- 送出 Google Sheet ---------- */
+async function saveToSheet(){
+  if(localLog.length===0){alert('目前沒有已完成的組數可儲存。勾選完成的組會自動記錄。');return;}
+  if(!cfg.sheetUrl){
+    if(confirm('尚未設定 Google Sheet 網址。要現在去設定嗎？（也可先匯出 CSV）')){openSettings();}
+    return;
+  }
+  const btnBar=document.querySelector('.bar .green');
+  const old=btnBar.textContent;btnBar.textContent='上傳中…';btnBar.disabled=true;
+  try{
+    // Apps Script 免 CORS 預檢：用 text/plain
+    await fetch(cfg.sheetUrl,{
+      method:'POST', mode:'no-cors',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({rows:localLog})
+    });
+    // no-cors 讀不到回應，視為送出成功
+    alert(`已送出 ${localLog.length} 筆到 Google Sheet。\n（如未出現，請確認 Apps Script 已部署為「任何人」可存取）`);
+    localLog=[];save('gymLog',localLog);render();
+  }catch(e){
+    alert('上傳失敗：'+e.message+'\n可先用「匯出 CSV」備份。');
+  }finally{ btnBar.textContent=old;btnBar.disabled=false; }
+}
+
+/* ---------- 設定 / CSV ---------- */
+const settings=document.getElementById('settings');
+function openSettings(){document.getElementById('sheetUrl').value=cfg.sheetUrl||'';document.getElementById('localCount').textContent=localLog.length;settings.showModal();}
+function saveSettings(){cfg.sheetUrl=document.getElementById('sheetUrl').value.trim();persist();settings.close();alert('已儲存設定');}
+function clearLocal(){if(confirm('清空本機暫存的紀錄？（不影響已上傳的）')){localLog=[];save('gymLog',localLog);render();}}
+function exportCsv(){
+  if(localLog.length===0){alert('沒有資料可匯出');return;}
+  const cols=['timestamp','date','time','exercise','setType','weight','reps','rest','tempoOn','tempoDetail'];
+  const head=['時間戳記','日期','時間','動作','組別','重量kg','次數','休息s','節奏開啟','節奏設定'];
+  let csv='﻿'+head.join(',')+'\n';
+  localLog.forEach(r=>{csv+=cols.map(c=>`"${String(r[c]??'').replace(/"/g,'""')}"`).join(',')+'\n';});
+  const b=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='workout_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+}
+
+/* ---------- 初始 ---------- */
+if(state.exercises.length===0)addExercise();
+render();
+</script>
+</body>
+</html>
